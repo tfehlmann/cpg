@@ -49,6 +49,7 @@ double prog_fun1() {
   cfg.leave = true;
   cfg.dynamic_ncols = false;
   cfg.ascii = false;
+  cfg.mininterval = 0.1;
   for (auto i : cpg::cpg(v, cfg)) {
     sum += std::sqrt(i);
     sum = std::log(sum);
@@ -93,6 +94,7 @@ double fun2() {
 double prog_fun2() {
   auto sum = 0.0;
   cpg::cpg_cfg cfg;
+  cfg.mininterval = 1;
   for (auto i : cpg::cpg(1, 1000000000, cfg)) {
     sum += std::sqrt(i);
     sum = std::log(sum);

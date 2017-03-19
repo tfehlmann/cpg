@@ -101,7 +101,7 @@ struct cpg_cfg {
   bool leave = true;  // done
   int ncols = -1;     // done
   float mininterval = 0.1;
-  float maxinterval = 10;
+  // float maxinterval = 10;
   int64_t miniters = -1;
   bool ascii = false;  // done
   bool disable = false;
@@ -139,15 +139,16 @@ class progress {
 
     // prefix increment
     iterator& operator++() {
-      prog_.update();
       ++it_;
+      prog_.update();
       return *this;
     }
 
     // postfix increment
     iterator operator++(int) {
+      iterator res(it_++);
       prog_.update();
-      return iterator(it_++);
+      return res;
     }
 
     bool operator==(const iterator& rhs) const { return it_ == rhs.it_; }
@@ -200,6 +201,8 @@ class progress {
       : begin_(begin),
         end_(end),
         total_(end - begin),
+        done_(0),
+        next_update_(1),
         last_done_(0),
         min_iter_(0),
         extra_(std::make_unique<extra_data>()) {
@@ -251,9 +254,8 @@ class progress {
   }
 
   void refresh(int* written_chars = nullptr) {
-    auto done = total_ - static_cast<std::size_t>(end_ - begin_);
-    last_done_ = done;
-    auto perc = static_cast<double>(done) * 100 / total_;
+    last_done_ = done_;
+    auto perc = static_cast<double>(done_) * 100 / total_;
     extra_->last_perc_ = perc;
     auto now = std::chrono::system_clock::now();
     extra_->last_update_ = now;
@@ -266,17 +268,23 @@ class progress {
     auto elapsed_s =
         std::chrono::duration_cast<std::chrono::seconds>(elapsed).count() -
         60 * elapsed_min;
-    auto elapsed_total_ms =
-        std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+    auto elapsed_total_ns =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
     auto eta_total_s =
-        static_cast<double>(total_ - done) / done *
+        static_cast<double>(total_ - done_) / done_ *
         std::chrono::duration_cast<std::chrono::seconds>(elapsed);
     auto eta_min =
         std::chrono::duration_cast<std::chrono::minutes>(eta_total_s).count();
     auto eta_s =
         std::chrono::duration_cast<std::chrono::seconds>(eta_total_s).count() -
         60 * eta_min;
-    auto it_s = 1000.0 * done / elapsed_total_ms;
+    auto it_s = 1000000000.0 * done_ / elapsed_total_ns;
+    if (elapsed_total_ns == 0) {
+      next_update_++;
+    } else {
+      next_update_ = done_ + std::max(1ul, static_cast<std::size_t>(
+                                               extra_->cfg.mininterval * it_s));
+    }
     if (extra_->cfg.ncols > 0) {
       if (extra_->cfg.dynamic_ncols) {
         extra_->cfg.ncols = detail::get_term_width();
@@ -296,12 +304,12 @@ class progress {
     if (elapsed_h > 0) {
       r_bar_size =
           snprintf(buffer, 128, " %*lu/%lu [%d:%02d:%02d<%02d:%02d, %5.2fit/s]",
-                   extra_->total_digits_, done, total_, elapsed_h, elapsed_min,
+                   extra_->total_digits_, done_, total_, elapsed_h, elapsed_min,
                    elapsed_s, eta_min, eta_s, it_s);
     } else {
       r_bar_size =
           snprintf(buffer, 128, " %*lu/%lu [%02d:%02d<%02d:%02d, %5.2fit/s]",
-                   extra_->total_digits_, done, total_, elapsed_min, elapsed_s,
+                   extra_->total_digits_, done_, total_, elapsed_min, elapsed_s,
                    eta_min, eta_s, it_s);
     }
 
@@ -327,16 +335,9 @@ class progress {
     }
   }
 
-  void update() {
-    // maybe measure time for one it for a few steps and then determine how many
-    // it need to be done to get updates every X seconds
-    auto done = total_ - static_cast<std::size_t>(end_ - begin_);
-    if (done >= last_done_ + min_iter_) {
-      // auto now = std::chrono::system_clock::now();
-      //    auto elapsed_since_last = now - extra_->last_update_;
-      //    if (std::chrono::duration_cast<std::chrono::milliseconds>(
-      //            elapsed_since_last)
-      //            .count() > 100) {
+  void update(std::size_t steps = 1) {
+    done_ += steps;
+    if (done_ == next_update_) {
       refresh();
     }
   }
@@ -344,6 +345,8 @@ class progress {
  private:
   Iterator begin_;
   Iterator end_;
+  std::size_t done_;
+  std::size_t next_update_;
   std::size_t total_;
   std::size_t last_done_;
   std::size_t min_iter_;
