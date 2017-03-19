@@ -1,23 +1,136 @@
 #include "cpg.hpp"
 
-#include <iostream>
-#include <vector>
-
 #include <cmath>
 
 #include <chrono>
+#include <iostream>
+#include <numeric>
 #include <thread>
+#include <vector>
+
+template <typename precision = std::chrono::milliseconds,
+          typename clock_type = std::chrono::high_resolution_clock>
+class timer {
+ public:
+  timer() : start_(clock_type::now()) {}
+
+  typename precision::rep elapsed() {
+    auto end = clock_type::now();
+    auto elapsed = std::chrono::duration_cast<precision>(end - start_);
+    return elapsed.count();
+  }
+
+  void reset() { start_ = clock_type::now(); }
+
+ private:
+  typename clock_type::time_point start_;
+};
 
 using namespace std::chrono_literals;
 
-int main(int argc, char* argv[]) {
-  std::vector<int> v(100000);
-  auto prog = cpg::cpg(v.begin(), v.end());
+namespace {
+double fun1() {
+  std::vector<int> v(1000000);
+  std::iota(v.begin(), v.end(), 1);
   auto sum = 0.0;
-  for (auto i : prog) {
+  for (auto i : v) {
     sum += std::sqrt(i);
-    std::this_thread::sleep_for(1ns);
+    sum = std::log(sum);
   }
-  std::cout << sum << std::endl;
+  return sum;
+}
+
+double prog_fun1() {
+  std::vector<int> v(1000000);
+  std::iota(v.begin(), v.end(), 1);
+  auto sum = 0.0;
+  cpg::cpg_cfg cfg = {};
+  cfg.desc = "Huhu";
+  cfg.leave = true;
+  cfg.dynamic_ncols = false;
+  cfg.ascii = false;
+  for (auto i : cpg::cpg(v, cfg)) {
+    sum += std::sqrt(i);
+    sum = std::log(sum);
+  }
+  return sum;
+}
+
+void speed1() {
+  std::size_t reps = 10ul;
+  auto res = fun1();  // warmup
+  timer<std::chrono::microseconds> t;
+  for (auto i = 0ul; i < reps; ++i) {
+    res += fun1();
+  }
+  auto elapsed = static_cast<double>(t.elapsed()) / reps;
+  auto res2 = prog_fun1();
+  t.reset();
+  for (auto i = 0ul; i < reps; ++i) {
+    res2 += prog_fun1();
+  }
+  auto elapsed2 = static_cast<double>(t.elapsed()) / reps;
+  if (res != res2) {
+    std::cerr << "Results have to be identical!" << std::endl;
+    return;
+  }
+  auto diff = std::abs(elapsed - elapsed2);
+  if (diff > 10) {
+    std::cout << "The time difference is too large! (" << elapsed2 << " vs "
+              << elapsed << ")" << std::endl;
+  }
+}
+
+double fun2() {
+  auto sum = 0.0;
+  for (auto i = 1; i < 1000000; ++i) {
+    sum += std::sqrt(i);
+    sum = std::log(sum);
+  }
+  return sum;
+}
+
+double prog_fun2() {
+  auto sum = 0.0;
+  cpg::cpg_cfg cfg;
+  for (auto i : cpg::cpg(1, 1000000000, cfg)) {
+    sum += std::sqrt(i);
+    sum = std::log(sum);
+  }
+  return sum;
+}
+
+void speed2() {
+  std::size_t reps = 10ul;
+  auto res = fun2();  // warmup
+  timer<std::chrono::microseconds> t;
+  for (auto i = 0ul; i < reps; ++i) {
+    res += fun2();
+  }
+  auto elapsed = static_cast<double>(t.elapsed()) / reps;
+  auto res2 = prog_fun2();
+  t.reset();
+  for (auto i = 0ul; i < reps; ++i) {
+    res2 += prog_fun2();
+  }
+  auto elapsed2 = static_cast<double>(t.elapsed()) / reps;
+  if (res != res2) {
+    std::cerr << "Results have to be identical!" << std::endl;
+    return;
+  }
+  auto diff = std::abs(elapsed - elapsed2);
+  if (diff > 10) {
+    std::cout << "The time difference is too large! (" << elapsed2 << " vs "
+              << elapsed << ")" << std::endl;
+  }
+}
+
+void prog_fun3() { auto prog = cpg::cpg(); }
+}
+
+int main(int argc, char* argv[]) {
+  speed1();
+  speed2();
+  prog_fun3();
   return 0;
 }
