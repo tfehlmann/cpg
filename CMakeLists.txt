@@ -56,11 +56,11 @@ include(ExternalProject)
 if(__COMPILER_GNU AND NOT "${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang") # GCC, MINGW
         set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++14")
         set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} ${GCC_CXX_FLAGS_DEBUG}")
-        set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO} -pipe -march=native -fsanitize=address")
+        set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO} -pipe -march=native")
         set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -pipe -march=native")
         if(NOT ${BUILD_SHARED_LIBS})
           set(CMAKE_EXE_LINKER_FLAGS "-static")
-          set(CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO "-static-libasan")
+          #set(CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO "-static-libasan")
         endif()
         # needed for std::to_string
         if(${CMAKE_SYSTEM_NAME} MATCHES "FreeBSD")
