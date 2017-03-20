@@ -8,6 +8,7 @@
 #error Windows is not supported
 #endif
 
+#include <cassert>
 #include <cmath>
 #include <cstdio>
 
@@ -115,28 +116,27 @@ int format_unit(double num, std::array<char, 8>& buffer) {
 
 struct cpg_cfg {
   std::string desc;  // done
-  int64_t total = -1;
-  bool leave = true;         // done
-  int ncols = -1;            // done
-  float mininterval = 0.1f;  // done
+  std::size_t total = 0;
   // float maxinterval = 10;  // not supported yet
   std::size_t miniters = 0;    // done
+  float smoothing = 0.3f;      // done
+  int ncols = -1;              // done
+  std::size_t initial = 0;     // done
+  std::string unit = "it";     // done
+  float mininterval = 0.1f;    // done
   bool ascii = false;          // done
   bool disable = false;        // done
-  std::string unit = "it";     // done
   bool unit_scale = false;     // done
   bool dynamic_ncols = false;  // done
-  float smoothing = 0.3f;      // done
-  std::size_t initial = 0;     // done
+  bool leave = true;           // done
   // int16_t position = -1; not supported yet
 };
 
-struct progress_base {
+class progress_base {
  private:
   struct extra_data {
-    std::size_t total_;
-    std::size_t last_done_;
-    double avg_speed_;
+    std::size_t last_done_ = 0;
+    double avg_speed_ = 0.0;
     std::chrono::time_point<std::chrono::system_clock> start_;
     std::chrono::time_point<std::chrono::system_clock> last_update_;
     uint8_t total_digits_ = 1;
@@ -162,89 +162,65 @@ struct progress_base {
 
   progress_base(progress_base&&) = default;
 
-  ~progress_base() { close(); }
-
   progress_base& operator=(progress_base&&) = default;
 
   void set_description(std::string desc) { extra_->cfg.desc = std::move(desc); }
 
-  void close() {
-    if (extra_->cfg.disable) {
-      return;
-    }
-    if (extra_->cfg.leave) {
-      if (extra_->last_done_ < extra_->total_) {
-        refresh();
-      }
-      putchar('\n');
-      fflush(stdout);
-    } else {
-      putchar('\r');
-      if (extra_->cfg.ncols != -1) {
-        for (auto i = 0; i < extra_->cfg.ncols; ++i) {
-          putchar(' ');
-        }
-        putchar('\r');
-      } else {
-        int written_chars = 0;
-        refresh(&written_chars);
-        for (auto i = 0; i < written_chars; ++i) {
-          putchar(' ');
-        }
-        putchar('\r');
-      }
+  void close();
+
+  void refresh() { refresh_intern(); }
+
+  void update(std::size_t steps = 1) {
+    done_ += steps;
+    if (done_ == next_update_) {
+      refresh();
     }
   }
 
-  void refresh(int* written_chars = nullptr) {
-    auto perc = static_cast<double>(done_) * 100 / extra_->total_;
-    auto now = std::chrono::system_clock::now();
+ protected:
+  ~progress_base() { close(); }
+
+  std::size_t done_;
+  std::size_t next_update_;
+  std::unique_ptr<extra_data> extra_;
+
+ private:
+  void refresh_intern(int* written_chars = nullptr) {
+    if (extra_->cfg.total != 0) {
+      refresh_w_total(written_chars);
+    } else {
+      refresh_wo_total(written_chars);
+    }
+  }
+
+  void refresh_wo_total(int* written_chars = nullptr);
+  void refresh_w_total(int* written_chars = nullptr);
+
+  double update_speed(
+      const std::chrono::time_point<std::chrono::system_clock>& now) {
+    auto elapsed = now - extra_->start_;
+    auto elapsed_total_ns =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
     // elapsed since last update
     auto elapsed_since_last =
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             now - extra_->last_update_)
             .count();
     auto done_since_last = done_ - extra_->last_done_;
-
-    if (extra_->cfg.smoothing != 0.f) {
+    double smoothing = static_cast<double>(extra_->cfg.smoothing);
+    if (smoothing != 0.) {
       if (extra_->avg_speed_ != 0.0) {
-        auto smoothing = static_cast<double>(extra_->cfg.smoothing);
         extra_->avg_speed_ =
-            smoothing * elapsed_since_last / (done_since_last * 1000000000.0) +
+            smoothing * elapsed_since_last /
+                static_cast<double>(done_since_last * 1000000000) +
             (1.0 - smoothing) * extra_->avg_speed_;
       } else {
-        extra_->avg_speed_ =
-            elapsed_since_last / (done_since_last * 1000000000.0);
+        extra_->avg_speed_ = elapsed_since_last /
+                             static_cast<double>(done_since_last * 10000000000);
       }
     }
-
-    // elapsed
-    auto elapsed = now - extra_->start_;
-    auto elapsed_h =
-        std::chrono::duration_cast<std::chrono::hours>(elapsed).count();
-    auto elapsed_min =
-        std::chrono::duration_cast<std::chrono::minutes>(elapsed).count() -
-        60 * elapsed_h;
-    auto elapsed_s = static_cast<long>(
-        std::chrono::duration_cast<std::chrono::seconds>(elapsed).count() -
-        60 * elapsed_min);
-    auto elapsed_total_ns =
-        std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
-    // eta
-    auto eta_total_s =
-        static_cast<double>(extra_->total_ - done_) / done_ *
-        std::chrono::duration_cast<std::chrono::seconds>(elapsed);
-    auto eta_h =
-        std::chrono::duration_cast<std::chrono::hours>(eta_total_s).count();
-    auto eta_min =
-        std::chrono::duration_cast<std::chrono::minutes>(eta_total_s).count() -
-        60 * eta_h;
-    auto eta_s = static_cast<long>(
-        std::chrono::duration_cast<std::chrono::seconds>(eta_total_s).count() -
-        60 * eta_min);
-
     auto it_s = 0.0;
-    if (extra_->cfg.smoothing != 0.f) {
+    if (smoothing != 0.) {
       it_s = 1 / extra_->avg_speed_;
     } else {
       it_s = 1000000000.0 * done_ / elapsed_total_ns;
@@ -264,102 +240,237 @@ struct progress_base {
     } else {  // next step is already pre determined
       next_update_ += extra_->cfg.miniters;
     }
-    if (extra_->cfg.ncols > 0) {
-      if (extra_->cfg.dynamic_ncols) {
-        extra_->cfg.ncols = detail::get_term_width();
-        detail::clear_term_line(extra_->cfg.ncols);
-      }
-    }
-    putchar('\r');
-    auto& desc = extra_->cfg.desc;
-    if (!desc.empty()) {
-      printf("%s: ", desc.c_str());
-    }
-    printf("%3.0f%%", perc);
-
-    // rbar
-    char buffer[128];
-    auto r_bar_size = 0;
-    // frac format
-    if (!extra_->cfg.unit_scale) {
-      r_bar_size += snprintf(buffer, 128, " %*ld/%ld ", extra_->total_digits_,
-                             done_, extra_->total_);
-    } else {
-      std::array<char, 8> fmt_done;
-      std::array<char, 8> fmt_total;
-      auto total_size = detail::format_unit(extra_->total_, fmt_total);
-      detail::format_unit(done_, fmt_done);
-      r_bar_size += snprintf(buffer, 128, " %*s/%s ", total_size,
-                             fmt_done.data(), fmt_total.data());
-    }
-    if (elapsed_h > 0) {
-      r_bar_size += snprintf(
-          buffer + r_bar_size, static_cast<std::size_t>(128 - r_bar_size),
-          "[%ld:%02ld:%02ld<", elapsed_h, elapsed_min, elapsed_s);
-    } else {
-      r_bar_size += snprintf(buffer + r_bar_size,
-                             static_cast<std::size_t>(128 - r_bar_size),
-                             "[%02ld:%02ld<", elapsed_min, elapsed_s);
-    }
-    if (eta_h > 0) {
-      r_bar_size += snprintf(buffer + r_bar_size,
-                             static_cast<std::size_t>(128 - r_bar_size),
-                             "%ld:%02ld:%02ld, ", eta_h, eta_min, eta_s);
-    } else {
-      r_bar_size += snprintf(buffer + r_bar_size,
-                             static_cast<std::size_t>(128 - r_bar_size),
-                             "%02ld:%02ld, ", eta_min, eta_s);
-    }
-
-    // rate
-    if (!extra_->cfg.unit_scale) {
-      r_bar_size += snprintf(buffer + r_bar_size,
-                             static_cast<std::size_t>(128 - r_bar_size),
-                             "%5.2f%s/s]", it_s, extra_->cfg.unit.c_str());
-    } else {
-      std::array<char, 8> fmt;
-      detail::format_unit(it_s, fmt);
-      r_bar_size += snprintf(buffer + r_bar_size,
-                             static_cast<std::size_t>(128 - r_bar_size),
-                             "%s%s/s", fmt.data(), extra_->cfg.unit.c_str());
-    }
-
-    auto l_bar_size = static_cast<int>(desc.size()) + 6;
-    auto bar_space_avail = 8;
-    if (extra_->cfg.ncols > 0) {
-      bar_space_avail =
-          std::max(1, extra_->cfg.ncols - l_bar_size - r_bar_size - 2);
-    }
-    if (extra_->cfg.ncols != 0) {
-      putchar('|');
-      if (extra_->cfg.ascii) {
-        detail::print_bar(perc, bar_space_avail);
-      } else {
-        detail::print_utf8_bar(perc, bar_space_avail);
-      }
-      putchar('|');
-    }
-    fwrite(buffer, sizeof(char), static_cast<std::size_t>(r_bar_size), stdout);
-    fflush(stdout);
-    if (written_chars) {
-      *written_chars = l_bar_size + bar_space_avail + r_bar_size;
-    }
-    extra_->last_done_ = done_;
-    extra_->last_update_ = now;
+    return it_s;
   }
+};
 
-  void update(std::size_t steps = 1) {
-    done_ += steps;
-    if (done_ == next_update_) {
+void progress_base::close() {
+  if (extra_->cfg.disable) {
+    return;
+  }
+  if (extra_->cfg.leave) {
+    if (extra_->cfg.total != 0) {
+      if (extra_->last_done_ < extra_->cfg.total) {
+        refresh();
+      }
+    } else {
       refresh();
     }
+    putchar('\n');
+    fflush(stdout);
+  } else {
+    putchar('\r');
+    if (extra_->cfg.ncols != -1) {
+      for (auto i = 0; i < extra_->cfg.ncols; ++i) {
+        putchar(' ');
+      }
+      putchar('\r');
+    } else {
+      int written_chars = 0;
+      refresh_intern(&written_chars);
+      for (auto i = 0; i < written_chars; ++i) {
+        putchar(' ');
+      }
+      putchar('\r');
+    }
+  }
+}
+
+void progress_base::refresh_wo_total(int* written_chars) {
+  if (extra_->cfg.ncols != -1) {
+    detail::clear_term_line(extra_->cfg.ncols);
+  }
+  auto now = std::chrono::system_clock::now();
+  auto elapsed = now - extra_->start_;
+  auto elapsed_h =
+      std::chrono::duration_cast<std::chrono::hours>(elapsed).count();
+  auto elapsed_min =
+      std::chrono::duration_cast<std::chrono::minutes>(elapsed).count() -
+      60 * elapsed_h;
+  auto elapsed_s = static_cast<long>(
+      std::chrono::duration_cast<std::chrono::seconds>(elapsed).count() -
+      60 * elapsed_min);
+
+  auto it_s = update_speed(now);
+
+  if (extra_->cfg.ncols > 0) {
+    if (extra_->cfg.dynamic_ncols) {
+      extra_->cfg.ncols = detail::get_term_width();
+      detail::clear_term_line(extra_->cfg.ncols);
+    }
   }
 
- protected:
-  std::size_t done_;
-  std::size_t next_update_;
-  std::unique_ptr<extra_data> extra_;
-};
+  putchar('\r');
+  auto& desc = extra_->cfg.desc;
+  if (!desc.empty()) {
+    printf("%s: ", desc.c_str());
+  }
+
+  // rbar
+  char buffer[128];
+  auto r_bar_size = 0;
+
+  // frac format
+  if (!extra_->cfg.unit_scale) {
+    r_bar_size +=
+        snprintf(buffer, 128, "%ld%s ", done_, extra_->cfg.unit.c_str());
+  } else {
+    std::array<char, 8> fmt_done;
+    detail::format_unit(done_, fmt_done);
+    r_bar_size += snprintf(buffer, 128, "%s%s ", fmt_done.data(),
+                           extra_->cfg.unit.c_str());
+  }
+  if (elapsed_h > 0) {
+    r_bar_size += snprintf(
+        buffer + r_bar_size, static_cast<std::size_t>(128 - r_bar_size),
+        "[%ld:%02ld:%02ld, ", elapsed_h, elapsed_min, elapsed_s);
+  } else {
+    r_bar_size += snprintf(buffer + r_bar_size,
+                           static_cast<std::size_t>(128 - r_bar_size),
+                           "[%02ld:%02ld, ", elapsed_min, elapsed_s);
+  }
+  // rate
+  if (!extra_->cfg.unit_scale) {
+    r_bar_size += snprintf(buffer + r_bar_size,
+                           static_cast<std::size_t>(128 - r_bar_size),
+                           "%5.2f%s/s]", it_s, extra_->cfg.unit.c_str());
+  } else {
+    std::array<char, 8> fmt;
+    detail::format_unit(it_s, fmt);
+    r_bar_size += snprintf(buffer + r_bar_size,
+                           static_cast<std::size_t>(128 - r_bar_size),
+                           "%s%s/s]", fmt.data(), extra_->cfg.unit.c_str());
+  }
+
+  auto l_bar_size = 4;
+  if (!desc.empty()) {
+    l_bar_size += static_cast<int>(desc.size()) + 2;
+  }
+  fwrite(buffer, sizeof(char), static_cast<std::size_t>(r_bar_size), stdout);
+  fflush(stdout);
+  if (written_chars) {
+    *written_chars = l_bar_size + r_bar_size;
+  }
+  extra_->last_done_ = done_;
+  extra_->last_update_ = now;
+}
+
+void progress_base::refresh_w_total(int* written_chars) {
+  auto total = extra_->cfg.total;
+  auto perc = static_cast<double>(done_) * 100 / total;
+  auto now = std::chrono::system_clock::now();
+
+  // elapsed
+  auto elapsed = now - extra_->start_;
+  auto elapsed_h =
+      std::chrono::duration_cast<std::chrono::hours>(elapsed).count();
+  auto elapsed_min =
+      std::chrono::duration_cast<std::chrono::minutes>(elapsed).count() -
+      60 * elapsed_h;
+  auto elapsed_s = static_cast<long>(
+      std::chrono::duration_cast<std::chrono::seconds>(elapsed).count() -
+      60 * elapsed_min);
+
+  auto it_s = update_speed(now);
+
+  // eta
+  auto eta_total_s = static_cast<double>(total - done_) / done_ *
+                     std::chrono::duration_cast<std::chrono::seconds>(elapsed);
+  auto eta_h =
+      std::chrono::duration_cast<std::chrono::hours>(eta_total_s).count();
+  auto eta_min =
+      std::chrono::duration_cast<std::chrono::minutes>(eta_total_s).count() -
+      60 * eta_h;
+  auto eta_s = static_cast<long>(
+      std::chrono::duration_cast<std::chrono::seconds>(eta_total_s).count() -
+      60 * eta_min);
+
+  if (extra_->cfg.ncols > 0) {
+    if (extra_->cfg.dynamic_ncols) {
+      extra_->cfg.ncols = detail::get_term_width();
+      detail::clear_term_line(extra_->cfg.ncols);
+    }
+  }
+  putchar('\r');
+  auto& desc = extra_->cfg.desc;
+  if (!desc.empty()) {
+    printf("%s: ", desc.c_str());
+  }
+  printf("%3.0f%%", perc);
+
+  // rbar
+  char buffer[128];
+  auto r_bar_size = 0;
+  // frac format
+  if (!extra_->cfg.unit_scale) {
+    r_bar_size += snprintf(buffer, 128, " %*ld/%ld ", extra_->total_digits_,
+                           done_, total);
+  } else {
+    std::array<char, 8> fmt_done;
+    std::array<char, 8> fmt_total;
+    auto total_size = detail::format_unit(total, fmt_total);
+    detail::format_unit(done_, fmt_done);
+    r_bar_size += snprintf(buffer, 128, " %*s/%s ", total_size, fmt_done.data(),
+                           fmt_total.data());
+  }
+  if (elapsed_h > 0) {
+    r_bar_size += snprintf(
+        buffer + r_bar_size, static_cast<std::size_t>(128 - r_bar_size),
+        "[%ld:%02ld:%02ld<", elapsed_h, elapsed_min, elapsed_s);
+  } else {
+    r_bar_size += snprintf(buffer + r_bar_size,
+                           static_cast<std::size_t>(128 - r_bar_size),
+                           "[%02ld:%02ld<", elapsed_min, elapsed_s);
+  }
+  if (eta_h > 0) {
+    r_bar_size += snprintf(buffer + r_bar_size,
+                           static_cast<std::size_t>(128 - r_bar_size),
+                           "%ld:%02ld:%02ld, ", eta_h, eta_min, eta_s);
+  } else {
+    r_bar_size += snprintf(buffer + r_bar_size,
+                           static_cast<std::size_t>(128 - r_bar_size),
+                           "%02ld:%02ld, ", eta_min, eta_s);
+  }
+
+  // rate
+  if (!extra_->cfg.unit_scale) {
+    r_bar_size += snprintf(buffer + r_bar_size,
+                           static_cast<std::size_t>(128 - r_bar_size),
+                           "%5.2f%s/s]", it_s, extra_->cfg.unit.c_str());
+  } else {
+    std::array<char, 8> fmt;
+    detail::format_unit(it_s, fmt);
+    r_bar_size += snprintf(buffer + r_bar_size,
+                           static_cast<std::size_t>(128 - r_bar_size),
+                           "%s%s/s]", fmt.data(), extra_->cfg.unit.c_str());
+  }
+
+  auto l_bar_size = 4;
+  if (!desc.empty()) {
+    l_bar_size += static_cast<int>(desc.size()) + 2;
+  }
+  auto bar_space_avail = 8;
+  if (extra_->cfg.ncols > 0) {
+    bar_space_avail =
+        std::max(1, extra_->cfg.ncols - l_bar_size - r_bar_size - 2);
+  }
+  if (extra_->cfg.ncols != 0) {
+    putchar('|');
+    if (extra_->cfg.ascii) {
+      detail::print_bar(perc, bar_space_avail);
+    } else {
+      detail::print_utf8_bar(perc, bar_space_avail);
+    }
+    putchar('|');
+  }
+  fwrite(buffer, sizeof(char), static_cast<std::size_t>(r_bar_size), stdout);
+  fflush(stdout);
+  if (written_chars) {
+    *written_chars = l_bar_size + bar_space_avail + r_bar_size;
+  }
+  extra_->last_done_ = done_;
+  extra_->last_update_ = now;
+}
 
 template <typename Iterator>
 class progress : public progress_base {
@@ -441,10 +552,13 @@ class progress : public progress_base {
 
   progress(Iterator begin, Iterator end, cpg_cfg cfg)
       : progress_base(std::move(cfg)) {
+    assert(begin <= end);
     begin_ = begin;
     end_ = end;
-    this->extra_->total_ = static_cast<std::size_t>(end - begin);
-    this->extra_->total_digits_ = detail::num_digits(end - begin);
+    if (this->extra_->cfg.total == 0) {
+      this->extra_->cfg.total = static_cast<std::size_t>(end - begin);
+    }
+    this->extra_->total_digits_ = detail::num_digits(this->extra_->cfg.total);
   }
 
   progress(progress&&) = default;
@@ -461,7 +575,7 @@ class progress : public progress_base {
 };
 
 template <>
-class progress<void> {
+class progress<void> : public progress_base {
  private:
   struct extra_data {
     std::chrono::time_point<std::chrono::system_clock> start_;
@@ -470,14 +584,7 @@ class progress<void> {
   };
 
  public:
-  explicit progress(cpg_cfg cfg)
-      : done(0), extra_(std::make_unique<extra_data>()) {
-    extra_->cfg = std::move(cfg);
-  }
-
- private:
-  std::size_t done;
-  std::unique_ptr<extra_data> extra_;
+  explicit progress(cpg_cfg cfg) : progress_base(std::move(cfg)) {}
 };
 
 template <typename Iterator>
@@ -492,7 +599,8 @@ auto cpg(Iterator end, const cpg_cfg& cfg = {}) {
 }
 
 template <typename Range, typename = void>
-auto cpg(Range& range, const cpg_cfg& cfg = {}) {
+auto cpg(Range& range, const cpg_cfg& cfg = {})
+    -> progress<decltype(begin(range))> {
   using std::begin;
   using std::end;
   return progress<decltype(begin(range))>(begin(range), end(range), cfg);
