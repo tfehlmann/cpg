@@ -131,12 +131,9 @@ struct cpg_cfg {
   // int16_t position = -1; not supported yet
 };
 
-template <typename Iterator>
-class progress {
+struct progress_base {
  private:
   struct extra_data {
-    Iterator begin_;
-    Iterator end_;
     std::size_t total_;
     std::size_t last_done_;
     double avg_speed_;
@@ -147,86 +144,10 @@ class progress {
   };
 
  public:
-  template <class BaseIt, bool is_arith = std::is_arithmetic<Iterator>::value>
-  class iterator {
-   public:
-    using iterator_category = std::forward_iterator_tag;
-    using value_type = typename std::iterator_traits<BaseIt>::value_type;
-    using difference_type = std::ptrdiff_t;
-    using pointer = typename std::iterator_traits<BaseIt>::pointer;
-    using reference = typename std::iterator_traits<BaseIt>::reference;
-
-    iterator(progress& prog, Iterator& it) : it_(it), prog_(prog) {}
-
-    // prefix increment
-    iterator& operator++() {
-      ++it_;
-      prog_.update();
-      return *this;
-    }
-
-    // postfix increment
-    iterator operator++(int) {
-      iterator res(it_++);
-      prog_.update();
-      return res;
-    }
-
-    bool operator==(const iterator& rhs) const { return it_ == rhs.it_; }
-    bool operator!=(const iterator& rhs) const { return it_ != rhs.it_; }
-
-    reference operator*() const { return *it_; }
-
-    pointer operator->() const { return &(*it_); }
-
-   private:
-    Iterator it_;
-    progress& prog_;
-  };
-
-  template <class BaseIt>
-  class iterator<BaseIt, true> {
-   public:
-    using iterator_category = std::forward_iterator_tag;
-    using value_type = BaseIt;
-    using difference_type = std::ptrdiff_t;
-    using pointer = BaseIt*;
-    using reference = BaseIt&;
-
-    iterator(progress& prog, Iterator& it) : prog_(prog), it_(it) {}
-
-    // prefix increment
-    iterator& operator++() {
-      ++it_;
-      prog_.update();
-      return *this;
-    }
-
-    // postfix increment
-    iterator operator++(int) {
-      iterator res(it_++);
-      prog_.update();
-      return res;
-    }
-
-    bool operator==(const iterator& rhs) const { return it_ == rhs.it_; }
-    bool operator!=(const iterator& rhs) const { return it_ != rhs.it_; }
-
-    reference operator*() const { return it_; }
-
-   private:
-    progress& prog_;
-    Iterator& it_;
-  };
-
-  progress(Iterator begin, Iterator end, cpg_cfg cfg)
+  progress_base(cpg_cfg cfg)
       : done_(cfg.initial),
-        next_update_(1),
+        next_update_(cfg.initial + 1),
         extra_(std::make_unique<extra_data>()) {
-    extra_->begin_ = begin;
-    extra_->end_ = end;
-    extra_->total_ = static_cast<std::size_t>(end - begin);
-    extra_->total_digits_ = detail::num_digits(end - begin);
     extra_->start_ = std::chrono::system_clock::now();
     extra_->last_done_ = done_;
     extra_->last_update_ = std::chrono::system_clock::now();
@@ -239,17 +160,11 @@ class progress {
     }
   }
 
-  progress(progress&&) = default;
+  progress_base(progress_base&&) = default;
 
-  ~progress() { close(); }
+  ~progress_base() { close(); }
 
-  progress& operator=(progress&&) = default;
-
-  iterator<Iterator> begin() {
-    return iterator<Iterator>(*this, extra_->begin_);
-  }
-
-  iterator<Iterator> end() { return iterator<Iterator>(*this, extra_->end_); }
+  progress_base& operator=(progress_base&&) = default;
 
   void set_description(std::string desc) { extra_->cfg.desc = std::move(desc); }
 
@@ -293,9 +208,10 @@ class progress {
 
     if (extra_->cfg.smoothing != 0.f) {
       if (extra_->avg_speed_ != 0.0) {
-        extra_->avg_speed_ = extra_->cfg.smoothing * elapsed_since_last /
-                                 (done_since_last * 1000000000.0) +
-                             (1 - extra_->cfg.smoothing) * extra_->avg_speed_;
+        auto smoothing = static_cast<double>(extra_->cfg.smoothing);
+        extra_->avg_speed_ =
+            smoothing * elapsed_since_last / (done_since_last * 1000000000.0) +
+            (1.0 - smoothing) * extra_->avg_speed_;
       } else {
         extra_->avg_speed_ =
             elapsed_since_last / (done_since_last * 1000000000.0);
@@ -439,10 +355,109 @@ class progress {
     }
   }
 
- private:
+ protected:
   std::size_t done_;
   std::size_t next_update_;
   std::unique_ptr<extra_data> extra_;
+};
+
+template <typename Iterator>
+class progress : public progress_base {
+ public:
+  using base_iterator = Iterator;
+
+ public:
+  template <class BaseIt, bool is_arith = std::is_arithmetic<Iterator>::value>
+  class iterator {
+   public:
+    using iterator_category = std::forward_iterator_tag;
+    using value_type = typename std::iterator_traits<BaseIt>::value_type;
+    using difference_type = std::ptrdiff_t;
+    using pointer = typename std::iterator_traits<BaseIt>::pointer;
+    using reference = typename std::iterator_traits<BaseIt>::reference;
+
+    iterator(progress& prog, Iterator& it) : it_(it), prog_(prog) {}
+
+    // prefix increment
+    iterator& operator++() {
+      ++it_;
+      prog_.update();
+      return *this;
+    }
+
+    // postfix increment
+    iterator operator++(int) {
+      iterator res(it_++);
+      prog_.update();
+      return res;
+    }
+
+    bool operator==(const iterator& rhs) const { return it_ == rhs.it_; }
+    bool operator!=(const iterator& rhs) const { return it_ != rhs.it_; }
+
+    reference operator*() const { return *it_; }
+
+    pointer operator->() const { return &(*it_); }
+
+   private:
+    Iterator it_;
+    progress& prog_;
+  };
+
+  template <class BaseIt>
+  class iterator<BaseIt, true> {
+   public:
+    using iterator_category = std::forward_iterator_tag;
+    using value_type = BaseIt;
+    using difference_type = std::ptrdiff_t;
+    using pointer = BaseIt*;
+    using reference = BaseIt&;
+
+    iterator(progress& prog, Iterator& it) : prog_(prog), it_(it) {}
+
+    // prefix increment
+    iterator& operator++() {
+      ++it_;
+      prog_.update();
+      return *this;
+    }
+
+    // postfix increment
+    iterator operator++(int) {
+      iterator res(it_++);
+      prog_.update();
+      return res;
+    }
+
+    bool operator==(const iterator& rhs) const { return it_ == rhs.it_; }
+    bool operator!=(const iterator& rhs) const { return it_ != rhs.it_; }
+
+    reference operator*() const { return it_; }
+
+   private:
+    progress& prog_;
+    Iterator& it_;
+  };
+
+  progress(Iterator begin, Iterator end, cpg_cfg cfg)
+      : progress_base(std::move(cfg)) {
+    begin_ = begin;
+    end_ = end;
+    this->extra_->total_ = static_cast<std::size_t>(end - begin);
+    this->extra_->total_digits_ = detail::num_digits(end - begin);
+  }
+
+  progress(progress&&) = default;
+
+  progress& operator=(progress&&) = default;
+
+  iterator<Iterator> begin() { return iterator<Iterator>(*this, begin_); }
+
+  iterator<Iterator> end() { return iterator<Iterator>(*this, end_); }
+
+ private:
+  Iterator begin_;
+  Iterator end_;
 };
 
 template <>
