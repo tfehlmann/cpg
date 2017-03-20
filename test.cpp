@@ -1,4 +1,4 @@
-#include "cpg.hpp"
+#include <cpg/cpg.hpp>
 
 #include <cmath>
 
@@ -130,12 +130,20 @@ void speed2() {
   }
 }
 
-void prog_fun3() { auto prog = cpg::cpg(); }
+void prog_fun3() {
+  cpg::cpg_cfg cfg;
+  cfg.total = 1000;
+  // TODO
+  // auto prog = cpg::cpg();
+  // prog.update(999);
+  // for (auto i = 0; i < 1000; ++i) {
+  //}
+}
 }
 
 int main(int argc, char* argv[]) {
   speed1();
-  speed2();
-  //  prog_fun3();
+  // speed2();
+  prog_fun3();
   return 0;
 }

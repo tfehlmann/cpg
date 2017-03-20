@@ -91,8 +91,9 @@ if(WIN32)
 add_definitions(-D_WIN32_WINNT=0x0601)
 endif()
 
+include_directories(include)
 # add the executable
-add_executable(${PROJECT_NAME}_tests test.cpp cpg.hpp)
+add_executable(${PROJECT_NAME}_tests test.cpp include/cpg/cpg.hpp)
 
 set(COMMON_LIBS)
 # link with libraries
