@@ -12,7 +12,7 @@ The interface is based on https://pypi.python.org/pypi/tqdm
 
 ### Basic interfaces:
 #### Range interface
-```
+```c++
 #include <cpg/cpg.hpp>
 
 std::vector<int> v = {0, 1, 2, 3};
@@ -31,7 +31,7 @@ for (auto i : cpg::cpg(4))
 ```
 
 #### Manual interface
-```
+```c++
 #include <cpg/cpg.hpp>
 
 // known total size
