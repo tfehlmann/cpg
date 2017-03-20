@@ -115,8 +115,8 @@ int format_unit(double num, std::array<char, 8>& buffer) {
 }
 
 struct cpg_cfg {
-  std::string desc;  // done
-  std::size_t total = 0;
+  std::string desc;       // done
+  std::size_t total = 0;  // done
   // float maxinterval = 10;  // not supported yet
   std::size_t miniters = 0;    // done
   float smoothing = 0.3f;      // done
@@ -599,7 +599,7 @@ auto cpg(Iterator end, const cpg_cfg& cfg = {}) {
 }
 
 template <typename Range, typename = void>
-auto cpg(Range& range, const cpg_cfg& cfg = {})
+auto cpg(Range&& range, const cpg_cfg& cfg = {})
     -> progress<decltype(begin(range))> {
   using std::begin;
   using std::end;
