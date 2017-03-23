@@ -1,7 +1,8 @@
-# Header-only progressbar for C++
+# Header-only progress bar for C++
 
 ## Requirements
 Linux
+
 C++14 compliant compiler
 
 
