@@ -244,7 +244,7 @@ class progress_base {
   }
 };
 
-void progress_base::close() {
+inline void progress_base::close() {
   if (extra_->cfg.disable) {
     return;
   }
@@ -276,7 +276,7 @@ void progress_base::close() {
   }
 }
 
-void progress_base::refresh_wo_total(int* written_chars) {
+inline void progress_base::refresh_wo_total(int* written_chars) {
   if (extra_->cfg.ncols != -1) {
     detail::clear_term_line(extra_->cfg.ncols);
   }
@@ -355,7 +355,7 @@ void progress_base::refresh_wo_total(int* written_chars) {
   extra_->last_update_ = now;
 }
 
-void progress_base::refresh_w_total(int* written_chars) {
+inline void progress_base::refresh_w_total(int* written_chars) {
   auto total = extra_->cfg.total;
   auto perc = static_cast<double>(done_) * 100 / total;
   auto now = std::chrono::system_clock::now();
