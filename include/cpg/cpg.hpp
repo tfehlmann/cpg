@@ -274,6 +274,7 @@ inline void progress_base::close() {
       putchar('\r');
     }
   }
+  extra_->cfg.disable = true;
 }
 
 inline void progress_base::refresh_wo_total(int* written_chars) {
