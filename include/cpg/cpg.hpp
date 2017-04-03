@@ -172,7 +172,7 @@ class progress_base {
 
   void update(std::size_t steps = 1) {
     done_ += steps;
-    if (done_ == next_update_) {
+    if (done_ >= next_update_) {
       refresh();
     }
   }
