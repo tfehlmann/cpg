@@ -370,7 +370,7 @@ inline void progress_base::refresh_w_total(int* written_chars) {
       60 * elapsed_h;
   auto elapsed_s = static_cast<long>(
       std::chrono::duration_cast<std::chrono::seconds>(elapsed).count() -
-      60 * elapsed_min);
+      60 * elapsed_min - 3600 * elapsed_h);
 
   auto it_s = update_speed(now);
 
@@ -384,7 +384,7 @@ inline void progress_base::refresh_w_total(int* written_chars) {
       60 * eta_h;
   auto eta_s = static_cast<long>(
       std::chrono::duration_cast<std::chrono::seconds>(eta_total_s).count() -
-      60 * eta_min);
+      60 * eta_min - 3600 * eta_h);
 
   if (extra_->cfg.ncols > 0) {
     if (extra_->cfg.dynamic_ncols) {
