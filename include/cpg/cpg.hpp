@@ -37,17 +37,17 @@ void print_bar(double perc, int space_avail) {
   auto frac_bar_len = bar_len % 10;
   bar_len /= 10;
   for (auto i = 0, end = bar_len; i < end; ++i) {
-    putchar('=');
+    putc('=', stderr);
   }
   auto blank_len = space_avail - bar_len;
   if (bar_len < space_avail) {
     if (frac_bar_len > 0) {
-      putchar(48 + frac_bar_len);
+      putc(48 + frac_bar_len, stderr);
       blank_len -= 1;
     }
   }
   for (auto i = 0; i < blank_len; ++i) {
-    putchar(' ');
+    putc(' ', stderr);
   }
 }
 
@@ -57,26 +57,26 @@ void print_utf8_bar(double perc, int space_avail) {
   bar_len /= 8;
 
   for (auto i = 0, end = bar_len; i < end; ++i) {
-    putchar(0xE2);
-    putchar(0x96);
-    putchar(0x88);
+    putc(0xE2, stderr);
+    putc(0x96, stderr);
+    putc(0x88, stderr);
   }
   auto blank_len = space_avail - bar_len;
   if (bar_len < space_avail) {
     if (frac_bar_len > 0) {
-      putchar(224 + (0x2590 - frac_bar_len) / 4096);
-      putchar(128 + (0x2590 - frac_bar_len) / 64 % 64);
-      putchar(128 + (0x2590 - frac_bar_len) % 64);
+      putc(224 + (0x2590 - frac_bar_len) / 4096, stderr);
+      putc(128 + (0x2590 - frac_bar_len) / 64 % 64, stderr);
+      putc(128 + (0x2590 - frac_bar_len) % 64, stderr);
       blank_len -= 1;
     }
   }
   for (auto i = 0; i < blank_len; ++i) {
-    putchar(' ');
+    putc(' ', stderr);
   }
 }
 
 int get_term_width() {
-  if (isatty(fileno(stdout))) {
+  if (isatty(fileno(stderr))) {
     struct winsize w;
     if (ioctl(0, TIOCGWINSZ, &w) < 0) {
       return -1;
@@ -88,11 +88,11 @@ int get_term_width() {
 }
 
 void clear_term_line(int num_cols) {
-  putchar('\r');
+  putc('\r', stderr);
   for (auto i = 0; i < num_cols; ++i) {
-    putchar(' ');
+    putc(' ', stderr);
   }
-  putchar('\r');
+  putc('\r', stderr);
 }
 
 int format_unit(double num, std::array<char, 8>& buffer) {
@@ -256,22 +256,22 @@ inline void progress_base::close() {
     } else {
       refresh();
     }
-    putchar('\n');
-    fflush(stdout);
+    putc('\n', stderr);
+    fflush(stderr);
   } else {
-    putchar('\r');
+    putc('\r', stderr);
     if (extra_->cfg.ncols != -1) {
       for (auto i = 0; i < extra_->cfg.ncols; ++i) {
-        putchar(' ');
+        putc(' ', stderr);
       }
-      putchar('\r');
+      putc('\r', stderr);
     } else {
       int written_chars = 0;
       refresh_intern(&written_chars);
       for (auto i = 0; i < written_chars; ++i) {
-        putchar(' ');
+        putc(' ', stderr);
       }
-      putchar('\r');
+      putc('\r', stderr);
     }
   }
   extra_->cfg.disable = true;
@@ -301,10 +301,10 @@ inline void progress_base::refresh_wo_total(int* written_chars) {
     }
   }
 
-  putchar('\r');
+  putc('\r', stderr);
   auto& desc = extra_->cfg.desc;
   if (!desc.empty()) {
-    printf("%s: ", desc.c_str());
+    fprintf(stderr, "%s: ", desc.c_str());
   }
 
   // rbar
@@ -347,8 +347,8 @@ inline void progress_base::refresh_wo_total(int* written_chars) {
   if (!desc.empty()) {
     l_bar_size += static_cast<int>(desc.size()) + 2;
   }
-  fwrite(buffer, sizeof(char), static_cast<std::size_t>(r_bar_size), stdout);
-  fflush(stdout);
+  fwrite(buffer, sizeof(char), static_cast<std::size_t>(r_bar_size), stderr);
+  fflush(stderr);
   if (written_chars) {
     *written_chars = l_bar_size + r_bar_size;
   }
@@ -392,12 +392,14 @@ inline void progress_base::refresh_w_total(int* written_chars) {
       detail::clear_term_line(extra_->cfg.ncols);
     }
   }
-  putchar('\r');
+  putc('\r', stderr);
   auto& desc = extra_->cfg.desc;
   if (!desc.empty()) {
-    printf("%s: ", desc.c_str());
+    fwrite(desc.c_str(), sizeof(char), desc.size(), stderr);
+    putc(':', stderr);
+    putc(' ', stderr);
   }
-  printf("%3.0f%%", perc);
+  fprintf(stderr, "%3.0f%%", perc);
 
   // rbar
   char buffer[128];
@@ -456,16 +458,16 @@ inline void progress_base::refresh_w_total(int* written_chars) {
         std::max(1, extra_->cfg.ncols - l_bar_size - r_bar_size - 2);
   }
   if (extra_->cfg.ncols != 0) {
-    putchar('|');
+    putc('|', stderr);
     if (extra_->cfg.ascii) {
       detail::print_bar(perc, bar_space_avail);
     } else {
       detail::print_utf8_bar(perc, bar_space_avail);
     }
-    putchar('|');
+    putc('|', stderr);
   }
-  fwrite(buffer, sizeof(char), static_cast<std::size_t>(r_bar_size), stdout);
-  fflush(stdout);
+  fwrite(buffer, sizeof(char), static_cast<std::size_t>(r_bar_size), stderr);
+  fflush(stderr);
   if (written_chars) {
     *written_chars = l_bar_size + bar_space_avail + r_bar_size;
   }

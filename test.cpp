@@ -1,5 +1,3 @@
-#include <cpg/cpg.hpp>
-
 #include <cmath>
 
 #include <chrono>
@@ -7,6 +5,8 @@
 #include <numeric>
 #include <thread>
 #include <vector>
+
+#include <cpg/cpg.hpp>
 
 template <typename precision = std::chrono::milliseconds,
           typename clock_type = std::chrono::high_resolution_clock>
@@ -76,15 +76,15 @@ void speed1() {
     return;
   }
   auto diff = std::abs(elapsed - elapsed2);
-  if (diff > 10) {
-    std::cout << "The time difference is too large! (" << elapsed2 << " vs "
-              << elapsed << ")" << std::endl;
+  if (diff > 10000) {
+    std::cout << "The time difference is too large! (with progbar: " << elapsed2 << "us vs without progbar: "
+              << elapsed << "us)" << diff << std::endl;
   }
 }
 
 double fun2() {
   auto sum = 0.0;
-  for (auto i = 1; i < 1000000000; ++i) {
+  for (auto i = 1; i < 200000000; ++i) {
     sum += std::sqrt(i);
     sum = std::log(sum);
   }
@@ -142,9 +142,10 @@ void prog_fun3() {
 double prog_fun4() {
   cpg::cpg_cfg cfg;
   cfg.unit_scale = true;
+  cfg.desc = "Test 4";
   double sum = 0.;
   auto prog = cpg::cpg(cfg);
-  for (auto i = 1; i < 1000000000; ++i) {
+  for (auto i = 1; i < 200000000; ++i) {
     prog.update(1);
     sum += std::sqrt(i);
     sum = std::log(sum);
@@ -154,10 +155,10 @@ double prog_fun4() {
 
 void speed4() {
   std::size_t reps = 1ul;
-  auto res = 0.0 /*fun2()*/;  // warmup
+  auto res = fun2();  // warmup
   timer<std::chrono::milliseconds> t;
   for (auto i = 0ul; i < reps; ++i) {
-    // res += fun2();
+     res += fun2();
   }
   auto elapsed = static_cast<double>(t.elapsed()) / reps;
   auto res2 = prog_fun4();
@@ -171,17 +172,19 @@ void speed4() {
     return;
   }
   auto diff = std::abs(elapsed - elapsed2);
-  if (diff > 10) {
-    std::cout << "The time difference is too large! (" << elapsed2 << " vs "
-              << elapsed << ")" << std::endl;
+  if (diff > 600) {
+    std::cout << "The time difference is too large! (with progbar: " << elapsed2 << "ms vs without progbar: "
+              << elapsed << "ms)" << std::endl;
   }
 }
 }
 
 int main(int argc, char* argv[]) {
+  std::cout << "--------------------- Short test ---------------------" << std::endl;
   speed1();
   //      speed2();
   prog_fun3();
+  std::cout << "--------------------- Long test ---------------------" << std::endl;
   speed4();
   return 0;
 }
