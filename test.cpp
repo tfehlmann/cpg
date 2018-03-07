@@ -30,7 +30,7 @@ using namespace std::chrono_literals;
 
 namespace {
 double fun1() {
-  std::vector<int> v(1000000);
+  std::vector<int> v(10000000);
   std::iota(v.begin(), v.end(), 1);
   auto sum = 0.0;
   for (auto i : v) {
@@ -41,7 +41,7 @@ double fun1() {
 }
 
 double prog_fun1() {
-  std::vector<int> v(1000000);
+  std::vector<int> v(10000000);
   std::iota(v.begin(), v.end(), 1);
   auto sum = 0.0;
   cpg::cpg_cfg cfg = {};
@@ -60,7 +60,7 @@ double prog_fun1() {
 void speed1() {
   std::size_t reps = 10ul;
   auto res = fun1();  // warmup
-  timer<std::chrono::microseconds> t;
+  timer<std::chrono::milliseconds> t;
   for (auto i = 0ul; i < reps; ++i) {
     res += fun1();
   }
@@ -76,7 +76,7 @@ void speed1() {
     return;
   }
   auto diff = std::abs(elapsed - elapsed2);
-  if (diff > 10000) {
+  if (diff > 50) {
     std::cout << "The time difference is too large! (with progbar: " << elapsed2 << "us vs without progbar: "
               << elapsed << "us)" << diff << std::endl;
   }
