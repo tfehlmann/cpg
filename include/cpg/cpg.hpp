@@ -228,7 +228,7 @@ class progress_base {
 
     // dynamically determine next update based on the current rate
     if (extra_->cfg.miniters <= 0) {
-      if (elapsed_total_ns == 0) {
+      if (elapsed_total_ns <= 1'000'000) {
         next_update_++;
       } else {
         next_update_ =
